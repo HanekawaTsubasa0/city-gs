@@ -4,6 +4,7 @@ import cv2
 from joblib import delayed, Parallel
 import json
 from read_write_model import *
+from utils.system_utils import find_sparse_path
 
 def get_scales(key, cameras, images, points3d_ordered, args):
     image_meta = images[key]
@@ -71,7 +72,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
 
-    cam_intrinsics, images_metas, points3d = read_model(os.path.join(args.base_dir, "sparse", "0"), ext=f".{args.model_type}")
+    cam_intrinsics, images_metas, points3d = read_model(find_sparse_path(args.base_dir,""), ext=f".{args.model_type}") # type: ignore
 
     pts_indices = np.array([points3d[key].id for key in points3d])
     pts_xyzs = np.array([points3d[key].xyz for key in points3d])
