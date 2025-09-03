@@ -192,7 +192,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
         cam_list.append(viewpoint_cam)
         selected_index_list.append(selected_index)  # 保存第一个相机的图像名
 
-        if batch_size > 1:
+        if batch_size >= 1:
             for _ in range(batch_size - 1):
                 found = False
                 selected_index1 = None
@@ -514,7 +514,7 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint_iterations", nargs="+", type=int, default=[])
     parser.add_argument("--start_checkpoint", type=str, default = None)
     parser.add_argument('--QW', action='store_true', default=False, help='Enable color mapping strategy with Ws and Qs parameters')
-    parser.add_argument('--bs', type=int, default=2, help='Batch size for training')
+    parser.add_argument('--bs', type=int, default=1, help='Batch size for training')
     parser.add_argument('--pixel',  action='store_true', default=False, help='Enable pixel strategy for densification')
     parser.add_argument('--random',  action='store_true', default=False, help='Enable random select strategy for camera selection')
     parser.add_argument('--dash',  action='store_true', default=False, help='Enable dash strategy for training')
