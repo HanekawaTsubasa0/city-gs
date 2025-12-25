@@ -22,6 +22,7 @@ import uuid
 from tqdm import tqdm
 from utils.image_utils import psnr
 from argparse import ArgumentParser, Namespace
+import yaml
 from arguments import ModelParams, PipelineParams, OptimizationParams
 from utils.find_camera_groups2 import generate_cemera_associations, load_sorted_angle_associations
 from utils.schedule_utils import TrainingScheduler
@@ -69,7 +70,7 @@ def clean_optimizer_state(optimizer):
     for k in keys_to_remove:
         del optimizer_state[k]
 
-def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoint_iterations, checkpoint, debug_from, args):
+def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoint_iterations, checkpoint, debug_from, args,camera_list_file=None):
 
     if not SPARSE_ADAM_AVAILABLE and opt.optimizer_type == "sparse_adam":
         sys.exit(f"Trying to use sparse adam but it is not installed, please install the correct rasterizer using pip install [3dgs_accel].")
@@ -80,11 +81,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
     file_path = os.path.join(dataset.model_path, "cameras_associations.txt")
     if not os.path.exists(file_path):
         os.makedirs(os.path.dirname(file_path), exist_ok=True)
-        generate_cemera_associations(dataset.source_path, file_path)
+        print(dataset.source_path)
+        generate_cemera_associations(dataset.source_path, file_path,camera_list_file)
     
     max_angle_association = load_sorted_angle_associations(file_path)
     gaussians = GaussianModel(dataset.sh_degree, opt.optimizer_type)
-    scene = Scene(dataset, gaussians)
+    scene = Scene(dataset, gaussians,camera_list_file)
     tb_writer = prepare_output_and_logger(dataset)
 
     init_appearance_lr = 0.005
@@ -136,6 +138,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
     # viewpoint_indices = list(range(len(viewpoint_stack)))
     ema_loss_for_log = 0.0
     ema_Ll1depth_for_log = 0.0
+
+    if not args.pixel:
+        opt.depth_threshold = -1
 
     if args.dash:
         scheduler = TrainingScheduler(opt, pipe, gaussians, 
@@ -497,6 +502,7 @@ def training_report(tb_writer, iteration, Ll1, loss, l1_loss, elapsed, testing_i
             tb_writer.add_scalar('total_points', scene.gaussians.get_xyz.shape[0], iteration)
         torch.cuda.empty_cache()
 
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 if __name__ == "__main__":
     # Set up command line argument parser
     parser = ArgumentParser(description="Training script parameters")
@@ -504,7 +510,7 @@ if __name__ == "__main__":
     op = OptimizationParams(parser)
     pp = PipelineParams(parser)
     parser.add_argument('--ip', type=str, default="127.0.0.1")
-    parser.add_argument('--port', type=int, default=6009)
+    parser.add_argument('--port', type=int, default=6010)
     parser.add_argument('--debug_from', type=int, default=-1)
     parser.add_argument('--detect_anomaly', action='store_true', default=False)
     parser.add_argument("--test_iterations", nargs="+", type=int, default=[7_000, 30_000])
@@ -518,6 +524,21 @@ if __name__ == "__main__":
     parser.add_argument('--pixel',  action='store_true', default=False, help='Enable pixel strategy for densification')
     parser.add_argument('--random',  action='store_true', default=False, help='Enable random select strategy for camera selection')
     parser.add_argument('--dash',  action='store_true', default=False, help='Enable dash strategy for training')
+    parser.add_argument("--camera_list", type=str, default=None, help="Path to camera list file")  # ✅ 新增参数
+    parser.add_argument("--config", type=str, default=None, help="Path to YAML config file")
+    
+
+    # 3️⃣ 先解析 config 参数（仅解析 --config，不解析其他参数）
+    temp_args, _ = parser.parse_known_args(sys.argv[1:])
+    
+    # 4️⃣ 如果提供了 YAML 配置文件，加载并设置默认值
+    if temp_args.config:
+        with open(temp_args.config, "r") as f:
+            config_dict = yaml.safe_load(f)
+        # YAML 中的参数作为默认值，命令行仍可覆盖
+        parser.set_defaults(**config_dict)
+
+    # 5️⃣ 正式解析命令行参数（命令行优先覆盖 YAML 默认值）
     args = parser.parse_args(sys.argv[1:])
     args.save_iterations.append(args.iterations)
     
@@ -530,7 +551,20 @@ if __name__ == "__main__":
     if not args.disable_viewer:
         network_gui.init(args.ip, args.port)
     torch.autograd.set_detect_anomaly(args.detect_anomaly)
-    training(lp.extract(args), op.extract(args), pp.extract(args), args.test_iterations, args.save_iterations, args.checkpoint_iterations, args.start_checkpoint, args.debug_from, args)
+
+    # ✅ 使用命令行或配置文件中的 camera_list 参数
+    camera_list_file = args.camera_list
+
+    training(lp.extract(args), 
+             op.extract(args), 
+             pp.extract(args), 
+             args.test_iterations, 
+             args.save_iterations, 
+             args.checkpoint_iterations, 
+             args.start_checkpoint, 
+             args.debug_from, 
+             args,
+             camera_list_file)
 
     # All done
     print("\nTraining complete.")

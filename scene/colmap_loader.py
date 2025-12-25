@@ -80,12 +80,16 @@ def read_next_bytes(fid, num_bytes, format_char_sequence, endian_character="<"):
     data = fid.read(num_bytes)
     return struct.unpack(endian_character + format_char_sequence, data)
 
-def read_points3D_text(path):
+def read_points3D_text(path,cam_extrinsics=None):
     """
     see: src/base/reconstruction.cc
         void Reconstruction::ReadPoints3DText(const std::string& path)
         void Reconstruction::WritePoints3DText(const std::string& path)
     """
+    
+    selected_image_ids = set(cam_extrinsics.keys()) if cam_extrinsics is not None else None
+    # ... 在处理点时用 selected_image_ids 判断并跳过
+    
     xyzs = None
     rgbs = None
     errors = None
@@ -103,7 +107,10 @@ def read_points3D_text(path):
     xyzs = np.empty((num_points, 3))
     rgbs = np.empty((num_points, 3))
     errors = np.empty((num_points, 1))
-    count = 0
+    #count = 0
+    
+    write_idx = 0
+    
     with open(path, "r") as fid:
         while True:
             line = fid.readline()
@@ -115,14 +122,36 @@ def read_points3D_text(path):
                 xyz = np.array(tuple(map(float, elems[1:4])))
                 rgb = np.array(tuple(map(int, elems[4:7])))
                 error = np.array(float(elems[7]))
-                xyzs[count] = xyz
-                rgbs[count] = rgb
-                errors[count] = error
-                count += 1
+                
+                # track 信息在文本里跟在 xyz/rgb/error 后面
+                track_len = (len(elems) - 8) // 2
+                image_ids = [int(elems[8 + 2 * j]) for j in range(track_len)] if track_len > 0 else []
 
+                # ---- 筛选逻辑 ----
+                if selected_image_ids is not None:
+                    keep = any(im_id in selected_image_ids for im_id in image_ids)
+                    if not keep:
+                        continue
+            # -----------------
+                
+                xyzs[write_idx] = xyz
+                rgbs[write_idx] = rgb
+                errors[write_idx] = error
+                #count += 1
+                write_idx += 1
+    
+    # 切掉未填充部分
+    if write_idx < num_points:
+        xyzs = xyzs[:write_idx]
+        rgbs = rgbs[:write_idx]
+        errors = errors[:write_idx]
+    
+    print(f"num_points(原始点数):{num_points}")
+    print(f"write_idx(筛选后点数):{write_idx}")
+    
     return xyzs, rgbs, errors
 
-def read_points3D_binary(path_to_model_file):
+def read_points3D_binary(path_to_model_file,cam_extrinsics=None):
     """
     see: src/base/reconstruction.cc
         void Reconstruction::ReadPoints3DBinary(const std::string& path)
@@ -136,6 +165,10 @@ def read_points3D_binary(path_to_model_file):
         xyzs = np.empty((num_points, 3))
         rgbs = np.empty((num_points, 3))
         errors = np.empty((num_points, 1))
+        
+        # selected image ids set (or None)
+        selected_image_ids = set(cam_extrinsics.keys()) if cam_extrinsics is not None else None
+        write_idx = 0
 
         for p_id in range(num_points):
             binary_point_line_properties = read_next_bytes(
@@ -148,9 +181,36 @@ def read_points3D_binary(path_to_model_file):
             track_elems = read_next_bytes(
                 fid, num_bytes=8*track_length,
                 format_char_sequence="ii"*track_length)
-            xyzs[p_id] = xyz
-            rgbs[p_id] = rgb
-            errors[p_id] = error
+            
+            # ---- 插入最小筛选逻辑 ----
+            if selected_image_ids is not None:
+                # track_elems: tuple like (img_id0, idx0, img_id1, idx1, ...)
+                image_ids = tuple(map(int, track_elems[0::2]))
+                keep = False
+                for im_id in image_ids:
+                    if im_id in selected_image_ids:
+                        keep = True
+                        break
+                if not keep:
+                    # 如果不在任何选中相机的观测中，跳过此点
+                    continue
+            # -------------------------
+
+            
+            xyzs[write_idx] = xyz
+            rgbs[write_idx] = rgb
+            errors[write_idx] = error
+            write_idx += 1
+            
+        # 切掉未写入的尾部空间，返回格式与原来一致
+    if write_idx < num_points:
+        xyzs = xyzs[:write_idx]
+        rgbs = rgbs[:write_idx]
+        errors = errors[:write_idx]
+        
+    print(f"num_points(原始点数):{num_points}")
+    print(f"write_idx(筛选后点数):{write_idx}")
+            
     return xyzs, rgbs, errors
 
 def read_intrinsics_text(path):

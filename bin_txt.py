@@ -470,7 +470,8 @@ def main():
  
 # if __name__ == "__main__":
 #     main()
-write_cameras_text(read_cameras_binary("/home/xf/workspace/data/reflect/sedan/sparse/0/cameras.bin"), "/home/xf/workspace/data/reflect/sedan/sparse/0/cameras.txt")
+#这里注释了
+# write_cameras_text(read_cameras_binary("/home/xf/workspace/data/reflect/sedan/sparse/0/cameras.bin"), "/home/xf/workspace/data/reflect/sedan/sparse/0/cameras.txt")
 # write_images_text(read_images_binary("/home/xf/workspace/data/xftest/FishEyeNeRF/FishEyeNeRF/globe/sparse/0/images.bin"), "/home/xf/workspace/data/xftest/FishEyeNeRF/FishEyeNeRF/globe/sparse/0/images.txt")
 #write_points3D_text(read_points3D_binary(r"E:\3dgs_data\cloud_data\SGY\sparse\0\points3D.bin"), "./points3D.txt")
 print("Hello")

@@ -127,7 +127,7 @@ def sort_associations_by_angle(images, associations):
     
     return sorted_associations
 
-def generate_cemera_associations(source_path, file_path):
+def generate_cemera_associations(source_path, file_path,camera_list_file=None):
     txt_path = find_sparse_path(source_path, "images.txt")
     bin_path = find_sparse_path(source_path, "images.bin")
     if os.path.exists(txt_path):
@@ -140,6 +140,15 @@ def generate_cemera_associations(source_path, file_path):
 
     assert images is not None, f"Neither {txt_path} nor {bin_path} exists."
     # 获取每个相机的前10个关联相机
+    
+    if camera_list_file is not None and os.path.exists(camera_list_file):
+    # 读取选中的图像名
+        with open(camera_list_file, 'r') as f:
+            selected_cameras = set(line.strip() for line in f.readlines())
+    
+    # 筛选 images
+        images = {name: data for name, data in images.items() if name in selected_cameras}
+        
     associations = find_associated_cameras(images, 10)
 
     # 按夹角重新排序关联相机
