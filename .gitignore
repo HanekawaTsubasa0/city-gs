@@ -6,3 +6,9 @@ diff_rasterization/diff_rast.egg-info
 diff_rasterization/dist
 tensorboard_3d
 screenshots
+camera_list.txt
+configs/
+help_info.txt
+output_block/
+output_block1/
+output_block_accel/
